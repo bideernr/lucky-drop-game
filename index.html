@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Lucky Drop Mini App</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        :root {
+            --bg-main: #000000;
+            --bg-secondary: #12072B;
+            --accent-gold: #FFD700;
+            --accent-purple: #8A2BE2;
+            --rarity-common: #b0c3d9;
+            --rarity-epic: #864bb6;
+            --rarity-legendary: #d32ce6;
+        }
+
+        body {
+            background: linear-gradient(135deg, var(--bg-main) 0%, var(--bg-secondary) 100%);
+            color: #ffffff;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        .header-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: rgba(18, 7, 43, 0.7);
+            border-bottom: 1px solid rgba(138, 43, 226, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        .user-block { display: flex; align-items: center; gap: 10px; }
+        .avatar { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--accent-gold); background-size: cover; background-position: center; }
+        .balance-badge {
+            background: linear-gradient(90deg, var(--accent-gold), #FFA500);
+            color: #000; font-weight: bold; padding: 5px 12px; border-radius: 20px; box-shadow: 0 0 10px rgba(255,215,0,0.5);
+        }
+
+        .container { padding: 15px; }
+        h2 { font-size: 1.2rem; color: #fff; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 15px;}
+        
+        .cases-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+
+        .case-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(138, 43, 226, 0.2);
+            border-radius: 16px;
+            padding: 15px;
+            text-align: center;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .case-card:active { transform: scale(0.97); border-color: var(--accent-gold); }
+        .case-title { font-weight: 600; margin-top: 10px; font-size: 0.95rem; }
+        .case-price { color: var(--accent-gold); font-size: 0.85rem; margin-top: 5px; }
+
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 1000; justify-content: center; align-items: center; flex-direction: column;
+        }
+        
+        .roulette-wrapper {
+            position: relative; width: 90%; max-width: 400px; height: 100px;
+            border: 2px solid var(--accent-purple); border-radius: 12px; overflow: hidden;
+            background: #05020c; box-shadow: 0 0 30px rgba(138,43,226,0.4); margin: 30px 0;
+        }
+        .roulette-center-line {
+            position: absolute; left: 50%; top: 0; width: 2px; height: 100%;
+            background: var(--accent-gold); z-index: 10; box-shadow: 0 0 10px var(--accent-gold);
+        }
+        .roulette-track {
+            display: flex; position: absolute; left: 0; top: 0; height: 100%;
+        }
+        .roulette-item {
+            width: 100px; height: 100px; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; font-size: 0.7rem; text-align: center;
+            border-right: 1px solid rgba(255,255,255,0.05); box-sizing: border-box; padding: 5px;
+        }
+
+        .btn-main {
+            background: linear-gradient(90deg, var(--accent-purple), #4B0082);
+            color: white; border: none; padding: 12px 35px; border-radius: 25px;
+            font-weight: bold; text-transform: uppercase; cursor: pointer; letter-spacing: 1px;
+            box-shadow: 0 5px 15px rgba(138,43,226,0.4);
+        }
+
+        .result-screen { display: none; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div class="header-panel">
+        <div class="user-block">
+            <div id="user-avatar" class="avatar" style="background: #333;"></div>
+            <div>
+                <div id="user-name" style="font-weight: bold; font-size: 0.9rem;">Игрок</div>
+                <div style="font-size: 0.75rem; color: #aaa;">Уровень <span id="user-lvl">1</span></div>
+            </div>
+        </div>
+        <div class="balance-badge"><span id="user-balance">1,000</span> 💎</div>
+    </div>
+
+    <div class="container">
+        <h2>🔥 Доступные кейсы (Lucky Drop)</h2>
+        <div class="cases-grid" id="cases-anchor"></div>
+    </div>
+
+    <div id="roulette-modal" class="modal">
+        <h3 id="modal-status-text" style="text-transform: uppercase; letter-spacing: 2px;">Открытие кейса...</h3>
+        <div class="roulette-wrapper" id="roulette-view">
+            <div class="roulette-center-line"></div>
+            <div class="roulette-track" id="track"></div>
+        </div>
+        <div class="result-screen" id="result-view">
+            <h1 style="color: var(--accent-gold); margin: 5px;" id="dropped-item-name">Предмет</h1>
+            <p id="dropped-item-rarity" style="text-transform: uppercase; font-weight: bold; letter-spacing: 1px;">Редкость</p>
+            <button class="btn-main" onclick="closeRoulette()">Забрать в инвентарь</button>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        
+        if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            document.getElementById('user-name').innerText = tg.initDataUnsafe.user.first_name;
+            if (tg.initDataUnsafe.user.photo_url) {
+                document.getElementById('user-avatar').style.backgroundImage = `url('${tg.initDataUnsafe.user.photo_url}')`;
+            }
+        }
+
+        const casesData = [
+            { name: "Starter Case", cost: 100, img: "📦" },
+            { name: "Bronze Case", cost: 250, img: "🔱" },
+            { name: "Silver Case", cost: 500, img: "💿" },
+            { name: "Gold Case", cost: 1000, img: "👑" },
+            { name: "Diamond Case", cost: 2500, img: "💎" },
+            { name: "Dragon Case", cost: 10000, img: "🐉" },
+            { name: "Mythic Case", cost: 15000, img: "🔮" }
+        ];
+
+        const anchor = document.getElementById('cases-anchor');
+        casesData.forEach(c => {
+            anchor.innerHTML += `
+                <div class="case-card" onclick="startOpening('${c.name}')">
+                    <div style="font-size: 3rem; margin-bottom:10px;">${c.img}</div>
+                    <div class="case-title">${c.name}</div>
+                    <div class="case-price">${c.cost} 💎</div>
+                </div>
+            `;
+        });
+
+        const mockItems = [
+            {name: "Железный Токен", r: "Common", c: "#b0c3d9"},
+            {name: "Драконий Осколок", r: "Epic", c: "#864bb6"},
+            {name: "Ядро Галактики", r: "Legendary", c: "#e5c52c"},
+            {name: "Шифр LUCKY DROP", r: "Secret", c: "#d32ce6"}
+        ];
+
+        function startOpening(caseName) {
+            document.getElementById('roulette-modal').style.display = 'flex';
+            document.getElementById('roulette-view').style.display = 'block';
+            document.getElementById('result-view').style.display = 'none';
+            document.getElementById('modal-status-text').innerText = `Открытие ${caseName}...`;
+
+            const track = document.getElementById('track');
+            track.innerHTML = '';
+            track.style.transition = 'none';
+            track.style.transform = 'translateX(0px)';
+
+            for(let i=0; i<60; i++) {
+                const randItem = mockItems[Math.floor(Math.random() * mockItems.length)];
+                track.innerHTML += `
+                    <div class="roulette-item" style="background: linear-gradient(to bottom, #0f0a1c, ${randItem.c}22); border-bottom: 3px solid ${randItem.c}">
+                        <div style="font-size:1.5rem;">💎</div>
+                        <div style="color:${randItem.c}; font-weight:bold; font-size:10px;">${randItem.name}</div>
+                    </div>
+                `;
+            }
+
+            setTimeout(() => {
+                track.style.transition = 'transform 3.5s cubic-bezier(0.1, 0.8, 0.1, 1)';
+                const itemWidth = 100;
+                const stopPosition = -(45 * itemWidth) + 150; 
+                track.style.transform = `translateX(${stopPosition}px)`;
+            }, 100);
+
+            setTimeout(() => {
+                document.getElementById('roulette-view').style.display = 'none';
+                document.getElementById('modal-status-text').innerText = `Выпал предмет!`;
+                
+                const finalItem = mockItems[Math.floor(Math.random() * mockItems.length)];
+                document.getElementById('dropped-item-name').innerText = finalItem.name;
+                document.getElementById('dropped-item-rarity').innerText = finalItem.r;
+                document.getElementById('dropped-item-rarity').style.color = finalItem.c;
+                document.getElementById('result-view').style.display = 'block';
+                
+                if (tg.HapticFeedback) {
+                    tg.HapticFeedback.notificationOccurred('success');
+                }
+            }, 3700);
+        }
+
+        function closeRoulette() {
+            document.getElementById('roulette-modal').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
